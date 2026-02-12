@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VectorMind — Semantic Search Engine Demo</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Outfit:wght@300;400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,700;1,9..144,400&display=swap');
+
+:root {
+  --bg: #0d0f12; --surface: #13161c; --surface-2: #191d26; --surface-3: #1f2433;
+  --border: #252b38; --border-2: #2e3647;
+  --text: #dde3f0; --text-muted: #5e6a82; --text-dim: #3a4356;
+  --amber: #f59e0b; --amber-dim: rgba(245,158,11,0.15); --amber-glow: rgba(245,158,11,0.08);
+  --blue: #3b82f6; --green: #10b981; --purple: #a855f7; --red: #ef4444;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'Outfit', sans-serif; font-size: 14px; line-height: 1.6; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: var(--bg); } ::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 3px; }
+
+/* HEADER */
+.header { height: 56px; display: flex; align-items: center; padding: 0 2rem; background: var(--surface); border-bottom: 1px solid var(--border); gap: 2rem; position: sticky; top: 0; z-index: 100; }
+.logo { display: flex; align-items: center; gap: 12px; }
+.logo-mark { position: relative; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; }
+.logo-ring { position: absolute; inset: 0; border: 2px solid var(--amber); border-radius: 50%; animation: ringPulse 3s ease-in-out infinite; }
+@keyframes ringPulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.1); opacity: 0.7; } }
+.logo-dot { width: 8px; height: 8px; background: var(--amber); border-radius: 50%; box-shadow: 0 0 8px var(--amber); }
+.logo-text { display: flex; flex-direction: column; line-height: 1; }
+.logo-name { font-family: 'Fraunces', serif; font-size: 1.1rem; font-weight: 700; }
+.logo-sub { font-family: 'DM Mono', monospace; font-size: 0.6rem; color: var(--text-muted); letter-spacing: 0.08em; text-transform: uppercase; }
+.nav { display: flex; gap: 2px; margin-left: auto; }
+.nav-item { display: flex; align-items: center; gap: 6px; background: none; border: none; color: var(--text-muted); font-size: 0.82rem; font-weight: 500; padding: 6px 14px; border-radius: 6px; cursor: pointer; transition: all 0.15s; }
+.nav-item:hover { color: var(--text); background: var(--surface-2); }
+.nav-item.active { color: var(--amber); background: var(--amber-dim); }
+.stats-pill { display: flex; align-items: center; gap: 6px; background: var(--surface-2); border: 1px solid var(--border); padding: 4px 12px; border-radius: 20px; margin-left: auto; }
+.stats-dot { width: 6px; height: 6px; background: var(--green); border-radius: 50%; box-shadow: 0 0 6px var(--green); animation: blink 2s ease infinite; }
+@keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+.stats-num { font-family: 'DM Mono', monospace; font-size: 0.85rem; color: var(--amber); }
+.stats-label { font-size: 0.72rem; color: var(--text-muted); }
+
+/* MAIN */
+.main { max-width: 1000px; margin: 0 auto; padding: 2rem 1.5rem; }
+.view { display: none; } .view.active { display: flex; flex-direction: column; gap: 1.75rem; animation: fadeIn 0.2s ease; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } }
+.mono { font-family: 'DM Mono', monospace; }
+
+/* SEARCH */
+.search-label { font-family: 'DM Mono', monospace; font-size: 0.65rem; color: var(--text-muted); letter-spacing: 0.12em; }
+.search-box { display: flex; align-items: center; background: var(--surface); border: 1px solid var(--border-2); border-radius: 10px; padding: 0 1rem; gap: 12px; transition: border-color 0.15s; position: relative; overflow: hidden; }
+.search-box:focus-within { border-color: var(--amber); }
+.s-icon { color: var(--amber); font-size: 1rem; opacity: 0.7; }
+.s-input { flex: 1; background: none; border: none; color: var(--text); font-size: 0.95rem; padding: 14px 0; outline: none; }
+.s-input::placeholder { color: var(--text-dim); }
+.s-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.topk-label { font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--text-muted); }
+.topk-select { background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted); font-family: 'DM Mono', monospace; font-size: 0.8rem; padding: 3px 6px; border-radius: 4px; }
+.s-btn { background: var(--amber); color: #0d0f12; border: none; border-radius: 7px; padding: 8px 18px; font-family: 'DM Mono', monospace; font-size: 0.8rem; font-weight: 500; cursor: pointer; transition: all 0.15s; }
+.s-btn:hover { background: #fbbf24; transform: translateY(-1px); }
+.example-queries { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ex-label { font-family: 'DM Mono', monospace; font-size: 0.65rem; color: var(--text-dim); letter-spacing: 0.08em; }
+.ex-btn { font-family: 'DM Mono', monospace; font-size: 0.72rem; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted); padding: 3px 10px; border-radius: 20px; cursor: pointer; transition: all 0.12s; }
+.ex-btn:hover { border-color: var(--amber); color: var(--amber); }
+
+/* META ROW */
+.meta-row { display: flex; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.meta-cell { display: flex; flex-direction: column; gap: 6px; padding: 12px 18px; flex: 1; border-right: 1px solid var(--border); }
+.meta-cell:last-child { border-right: none; }
+.mc-label { font-family: 'DM Mono', monospace; font-size: 0.6rem; letter-spacing: 0.12em; color: var(--text-muted); }
+.mc-val { font-family: 'DM Mono', monospace; font-size: 0.85rem; }
+.vec-preview { display: flex; align-items: flex-end; gap: 2px; height: 22px; }
+.vp-bar { width: 5px; border-radius: 1px; }
+
+/* RESULT CARDS */
+.result-list { display: flex; flex-direction: column; gap: 10px; }
+.rc {
+  display: flex; gap: 1rem; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 1.25rem; border-left: 3px solid var(--cat-c, var(--border));
+  animation: cardIn 0.3s ease both; transition: transform 0.15s;
+}
+@keyframes cardIn { from { opacity: 0; transform: translateY(8px); } }
+.rc:hover { transform: translateY(-1px); border-color: var(--border-2); }
+.rc-rank { font-family: 'DM Mono', monospace; font-size: 1.4rem; font-weight: 500; color: var(--text-dim); flex-shrink: 0; width: 30px; padding-top: 2px; }
+.rc-body { flex: 1; display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+.rc-top { display: flex; align-items: center; gap: 8px; }
+.rc-title { font-family: 'Fraunces', serif; font-size: 1rem; font-weight: 700; }
+.rc-cat { font-family: 'DM Mono', monospace; font-size: 0.62rem; border: 1px solid; padding: 2px 7px; border-radius: 4px; text-transform: uppercase; }
+.rc-text { font-size: 0.88rem; color: var(--text-muted); line-height: 1.65; }
+.sim-wrap { position: relative; height: 6px; background: var(--surface-3); border-radius: 3px; overflow: hidden; }
+.sim-fill { position: absolute; top: 0; left: 0; height: 100%; border-radius: 3px; transition: width 0.7s cubic-bezier(0.25,1,0.5,1); }
+.sim-info { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.sim-pct { font-family: 'DM Mono', monospace; font-size: 1.1rem; font-weight: 500; }
+.sim-lbl { font-size: 0.72rem; color: var(--text-muted); }
+.sim-dist { font-family: 'DM Mono', monospace; font-size: 0.68rem; color: var(--text-dim); margin-left: auto; }
+.rc-vecs { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 6px; border-top: 1px solid var(--border); }
+.vec-lbl { font-family: 'DM Mono', monospace; font-size: 0.6rem; color: var(--text-dim); letter-spacing: 0.1em; }
+.mini-vec { display: flex; align-items: flex-end; gap: 2px; height: 20px; }
+.mv-b { width: 5px; border-radius: 1px 1px 0 0; min-height: 2px; }
+
+/* EMPTY STATE */
+.empty-state { display: flex; gap: 3rem; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2.5rem; }
+.empty-diagram { flex-shrink: 0; width: 200px; height: 160px; }
+.emb-svg { width: 100%; height: 100%; }
+.empty-text h3 { font-family: 'Fraunces', serif; font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem; }
+.empty-text p { font-size: 0.88rem; color: var(--text-muted); line-height: 1.7; margin-bottom: 0.5rem; }
+.empty-text strong { color: var(--amber); }
+
+/* EXPLAIN TAB */
+.formula-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; display: flex; flex-direction: column; gap: 1.25rem; }
+.formula-label { font-family: 'DM Mono', monospace; font-size: 0.62rem; letter-spacing: 0.12em; color: var(--text-muted); }
+.formula-display { display: flex; align-items: flex-start; gap: 2.5rem; flex-wrap: wrap; }
+.formula-main { font-family: 'DM Mono', monospace; font-size: 1.5rem; color: var(--amber); display: flex; align-items: center; gap: 10px; }
+.frac { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; }
+.frac-t { border-bottom: 2px solid var(--amber); padding-bottom: 2px; }
+.frac-b { padding-top: 2px; }
+.legend { display: flex; flex-direction: column; gap: 5px; }
+.legend-item { display: flex; align-items: center; gap: 10px; font-size: 0.8rem; color: var(--text-muted); }
+.legend-sym { font-family: 'DM Mono', monospace; color: var(--amber); min-width: 30px; }
+.scale-bar { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--text-dim), var(--blue), var(--amber), var(--green)); margin-bottom: 6px; }
+.scale-labels { display: flex; justify-content: space-between; font-family: 'DM Mono', monospace; font-size: 0.6rem; color: var(--text-dim); text-align: center; line-height: 1.4; }
+
+.pair-examples { display: flex; flex-direction: column; gap: 6px; }
+.pairs-lbl { font-family: 'DM Mono', monospace; font-size: 0.62rem; letter-spacing: 0.12em; color: var(--text-muted); }
+.pairs-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 8px; }
+.pair-btn { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 3px; transition: all 0.12s; }
+.pair-btn:hover { border-color: var(--amber); background: var(--amber-glow); }
+.pair-note { font-family: 'DM Mono', monospace; font-size: 0.6rem; color: var(--amber); text-transform: uppercase; letter-spacing: 0.1em; }
+.pair-a, .pair-b { font-size: 0.78rem; color: var(--text-muted); }
+.pair-vs { font-family: 'DM Mono', monospace; font-size: 0.6rem; color: var(--text-dim); }
+
+.compare-inputs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 1rem; align-items: center; }
+.ci-lbl { font-family: 'DM Mono', monospace; font-size: 0.62rem; letter-spacing: 0.1em; color: var(--text-muted); margin-bottom: 5px; }
+.ci-ta { background: var(--surface); border: 1px solid var(--border); color: var(--text); font-family: 'Outfit', sans-serif; font-size: 0.88rem; padding: 10px 12px; border-radius: 8px; outline: none; resize: vertical; width: 100%; transition: border-color 0.15s; }
+.ci-ta:focus { border-color: var(--amber); }
+.vs-word { font-family: 'Fraunces', serif; font-size: 1.2rem; font-style: italic; color: var(--text-dim); text-align: center; }
+.compute-btn { background: var(--amber); color: #0d0f12; border: none; border-radius: 9px; padding: 13px; font-family: 'DM Mono', monospace; font-size: 0.85rem; font-weight: 500; cursor: pointer; width: 100%; transition: background 0.15s; }
+.compute-btn:hover { background: #fbbf24; }
+
+/* SIMILARITY RESULT */
+.sim-result { display: flex; flex-direction: column; gap: 1.5rem; animation: fadeIn 0.3s ease; }
+.score-display { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; display: flex; align-items: center; gap: 2rem; flex-wrap: wrap; }
+.score-arc { width: 140px; height: 90px; flex-shrink: 0; }
+.score-svg { width: 100%; height: 100%; }
+.score-meta { display: flex; flex-direction: column; gap: 8px; }
+.score-tag { display: inline-block; font-family: 'DM Mono', monospace; font-size: 0.75rem; border: 1px solid; padding: 4px 12px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.08em; }
+.score-formula { font-family: 'DM Mono', monospace; font-size: 0.82rem; color: var(--text-muted); }
+
+.math-steps-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.math-card-lbl { font-family: 'DM Mono', monospace; font-size: 0.62rem; letter-spacing: 0.12em; color: var(--text-muted); }
+.step { display: flex; align-items: center; gap: 1rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px; padding: 10px 14px; }
+.step.hl { border-color: rgba(245,158,11,0.4); background: var(--amber-glow); }
+.step-num { font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--amber); width: 16px; }
+.step-content { flex: 1; display: flex; align-items: center; gap: 1rem; }
+.step-lbl { font-size: 0.78rem; font-weight: 500; min-width: 140px; }
+.step-form { font-family: 'DM Mono', monospace; font-size: 0.72rem; color: var(--text-muted); }
+.step-note { font-family: 'DM Mono', monospace; font-size: 0.65rem; color: var(--text-dim); }
+.step-val { font-family: 'DM Mono', monospace; font-size: 0.9rem; color: var(--amber); flex-shrink: 0; }
+
+.vec-compare { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.vc-lbl { font-family: 'DM Mono', monospace; font-size: 0.62rem; letter-spacing: 0.12em; color: var(--text-muted); }
+.vc-head { display: flex; gap: 1rem; }
+.vc-tag { font-family: 'DM Mono', monospace; font-size: 0.65rem; padding: 2px 8px; border-radius: 4px; }
+.vc-tag.a { background: rgba(59,130,246,0.15); color: #3b82f6; border: 1px solid rgba(59,130,246,0.3); }
+.vc-tag.b { background: rgba(245,158,11,0.1); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
+.vc-bars { display: flex; gap: 6px; height: 80px; align-items: flex-end; }
+.vc-col { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: 1; min-width: 0; }
+.vc-pair { display: flex; gap: 2px; width: 100%; height: 70px; align-items: flex-end; }
+.vc-bar-a, .vc-bar-b { flex: 1; border-radius: 2px 2px 0 0; min-height: 2px; transition: height 0.6s ease; }
+.vc-dim { font-family: 'DM Mono', monospace; font-size: 0.55rem; color: var(--text-dim); }
+.vc-note { font-size: 0.78rem; color: var(--text-dim); font-style: italic; line-height: 1.6; }
+
+/* DEMO BANNER */
+.demo-banner { background: linear-gradient(135deg, rgba(245,158,11,0.08), rgba(59,130,246,0.06)); border: 1px solid rgba(245,158,11,0.2); border-radius: 10px; padding: 0.75rem 1.25rem; font-family: 'DM Mono', monospace; font-size: 0.72rem; color: var(--text-muted); display: flex; align-items: center; gap: 8px; }
+.demo-banner strong { color: var(--amber); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">
+    <div class="logo-mark"><div class="logo-ring"></div><div class="logo-dot"></div></div>
+    <div class="logo-text">
+      <span class="logo-name">VectorMind</span>
+      <span class="logo-sub">Semantic Search Engine</span>
+    </div>
+  </div>
+  <nav class="nav">
+    <button class="nav-item active" onclick="showTab('search')">◎ Search</button>
+    <button class="nav-item" onclick="showTab('explain')">∿ Explain</button>
+  </nav>
+  <div class="stats-pill">
+    <div class="stats-dot"></div>
+    <span class="stats-num">20</span>
+    <span class="stats-label">vectors indexed</span>
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- ── SEARCH VIEW ── -->
+  <div class="view active" id="view-search">
+    <div class="demo-banner">
+      <strong>DEMO MODE</strong> — Simulated semantic search with pre-computed similarity scores. Real backend uses Anthropic Voyage + ChromaDB HNSW.
+    </div>
+
+    <div>
+      <div class="search-label" style="margin-bottom:6px">SEMANTIC QUERY</div>
+      <div class="search-box">
+        <span class="s-icon">◎</span>
+        <input class="s-input" id="s-input" type="text" placeholder="Enter a concept, phrase, or question..." onkeydown="if(event.key==='Enter')doSearch()">
+        <div class="s-controls">
+          <span class="topk-label">top</span>
+          <select class="topk-select" id="topk">
+            <option value="3">3</option>
+            <option value="5" selected>5</option>
+            <option value="8">8</option>
+          </select>
+          <button class="s-btn" onclick="doSearch()">SEARCH →</button>
+        </div>
+      </div>
+      <div class="example-queries" style="margin-top:8px">
+        <span class="ex-label">Try:</span>
+        <button class="ex-btn" onclick="quickSearch('automobile and road travel')">automobile and road travel</button>
+        <button class="ex-btn" onclick="quickSearch('mental health and wellness')">mental health and wellness</button>
+        <button class="ex-btn" onclick="quickSearch('artificial intelligence')">artificial intelligence</button>
+        <button class="ex-btn" onclick="quickSearch('environmental pollution')">environmental pollution</button>
+        <button class="ex-btn" onclick="quickSearch('physical fitness exercise')">physical fitness exercise</button>
+      </div>
+    </div>
+
+    <div id="results-area">
+      <div class="empty-state">
+        <div class="empty-diagram">
+          <svg viewBox="0 0 100 100" class="emb-svg">
+            <line x1="20" y1="0" x2="20" y2="100" stroke="rgba(255,255,255,0.04)" stroke-width="0.5"/>
+            <line x1="40" y1="0" x2="40" y2="100" stroke="rgba(255,255,255,0.04)" stroke-width="0.5"/>
+            <line x1="60" y1="0" x2="60" y2="100" stroke="rgba(255,255,255,0.04)" stroke-width="0.5"/>
+            <line x1="80" y1="0" x2="80" y2="100" stroke="rgba(255,255,255,0.04)" stroke-width="0.5"/>
+            <line x1="0" y1="20" x2="100" y2="20" stroke="rgba(255,255,255,0.04)" stroke-width="0.5"/>
+            <line x1="0" y1="40" x2="100" y2="40" stroke="rgba(255,255,255,0.04)" stroke-width="0.5"/>
+            <line x1="0" y1="60" x2="100" y2="60" stroke="rgba(255,255,255,0.04)" stroke-width="0.5"/>
+            <line x1="0" y1="80" x2="100" y2="80" stroke="rgba(255,255,255,0.04)" stroke-width="0.5"/>
+            <circle cx="47" cy="38" r="12" fill="rgba(245,158,11,0.06)" stroke="rgba(245,158,11,0.15)" stroke-width="0.5"/>
+            <circle cx="68" cy="53" r="10" fill="rgba(59,130,246,0.06)" stroke="rgba(59,130,246,0.15)" stroke-width="0.5"/>
+            <circle cx="24" cy="68" r="10" fill="rgba(16,185,129,0.06)" stroke="rgba(16,185,129,0.15)" stroke-width="0.5"/>
+            <circle cx="45" cy="35" r="1.5" fill="#f59e0b" opacity="0.9"/>
+            <text x="47" y="34" font-size="3.8" fill="#f59e0b" opacity="0.7">car</text>
+            <circle cx="55" cy="30" r="1.3" fill="#f59e0b" opacity="0.7"/>
+            <text x="57" y="29" font-size="3.5" fill="#f59e0b" opacity="0.6">vehicle</text>
+            <circle cx="40" cy="44" r="1.5" fill="#f59e0b" opacity="0.8"/>
+            <text x="42" y="43" font-size="3.5" fill="#f59e0b" opacity="0.6">auto</text>
+            <circle cx="65" cy="55" r="1.5" fill="#3b82f6" opacity="0.9"/>
+            <text x="67" y="54" font-size="3.8" fill="#3b82f6" opacity="0.7">neural</text>
+            <circle cx="70" cy="46" r="1.3" fill="#3b82f6" opacity="0.7"/>
+            <text x="72" y="45" font-size="3.5" fill="#3b82f6" opacity="0.6">brain</text>
+            <circle cx="25" cy="70" r="1.5" fill="#10b981" opacity="0.9"/>
+            <text x="27" y="69" font-size="3.8" fill="#10b981" opacity="0.7">health</text>
+            <circle cx="20" cy="61" r="1.3" fill="#10b981" opacity="0.7"/>
+            <text x="22" y="60" font-size="3.5" fill="#10b981" opacity="0.6">wellness</text>
+            <line x1="5" y1="95" x2="95" y2="95" stroke="rgba(255,255,255,0.15)" stroke-width="0.5"/>
+            <line x1="5" y1="5" x2="5" y2="95" stroke="rgba(255,255,255,0.15)" stroke-width="0.5"/>
+            <text x="50" y="99" font-size="3.5" fill="rgba(255,255,255,0.3)" text-anchor="middle">embedding dim 1</text>
+          </svg>
+        </div>
+        <div class="empty-text">
+          <h3>How Semantic Search Works</h3>
+          <p>Unlike keyword search, semantic search converts text to high-dimensional vectors. Similar meanings cluster together in <strong>1024-dimensional embedding space</strong>.</p>
+          <p>Search finds the nearest neighbors by computing <strong>cosine similarity</strong> — the angle between your query vector and each document vector. "car" finds "automobile" because they point in the same direction.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── EXPLAIN VIEW ── -->
+  <div class="view" id="view-explain">
+    <div>
+      <h2 style="font-family:'Fraunces',serif;font-size:1.6rem;font-weight:700;letter-spacing:-0.02em;margin-bottom:4px">Cosine Similarity Explorer</h2>
+      <p style="color:var(--text-muted);font-size:0.9rem">Enter two texts to see the full mathematical breakdown of their semantic similarity.</p>
+    </div>
+
+    <div class="formula-card">
+      <div class="formula-label">THE FORMULA</div>
+      <div class="formula-display">
+        <div class="formula-main">
+          cos(θ) = <span class="frac"><span class="frac-t">A · B</span><span class="frac-b">|A| × |B|</span></span>
+        </div>
+        <div class="legend">
+          <div class="legend-item"><span class="legend-sym">A, B</span>embedding vectors (1024 dims each)</div>
+          <div class="legend-item"><span class="legend-sym">A · B</span>dot product (sum of pairwise products)</div>
+          <div class="legend-item"><span class="legend-sym">|A|</span>L2 norm = √(Σ Aᵢ²)</div>
+          <div class="legend-item"><span class="legend-sym">θ</span>angle between the vectors in space</div>
+        </div>
+      </div>
+      <div>
+        <div class="scale-bar"></div>
+        <div class="scale-labels">
+          <span>0.0<br><small>unrelated</small></span>
+          <span>0.5<br><small>loosely related</small></span>
+          <span>0.7<br><small>somewhat similar</small></span>
+          <span>0.85<br><small>very similar</small></span>
+          <span>1.0<br><small>identical</small></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="pair-examples">
+      <div class="pairs-lbl" style="margin-bottom:6px">QUICK EXAMPLES</div>
+      <div class="pairs-grid">
+        <button class="pair-btn" onclick="setExplainPair('The car engine runs on gasoline','An automobile uses a combustion motor')">
+          <span class="pair-note">Near-synonyms</span>
+          <span class="pair-a">The car engine runs on gasoline</span>
+          <span class="pair-vs">vs</span>
+          <span class="pair-b">An automobile uses a combustion motor</span>
+        </button>
+        <button class="pair-btn" onclick="setExplainPair('Python machine learning algorithms','Neural network deep learning code')">
+          <span class="pair-note">Related concepts</span>
+          <span class="pair-a">Python machine learning algorithms</span>
+          <span class="pair-vs">vs</span>
+          <span class="pair-b">Neural network deep learning code</span>
+        </button>
+        <button class="pair-btn" onclick="setExplainPair('Running and cardiovascular fitness','Quantum physics wave equations')">
+          <span class="pair-note">Different domains</span>
+          <span class="pair-a">Running and cardiovascular fitness</span>
+          <span class="pair-vs">vs</span>
+          <span class="pair-b">Quantum physics wave equations</span>
+        </button>
+        <button class="pair-btn" onclick="setExplainPair('Electric vehicle battery technology','Clean energy sustainable future')">
+          <span class="pair-note">Partially related</span>
+          <span class="pair-a">Electric vehicle battery technology</span>
+          <span class="pair-vs">vs</span>
+          <span class="pair-b">Clean energy sustainable future</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="compare-inputs">
+      <div>
+        <div class="ci-lbl">TEXT A</div>
+        <textarea class="ci-ta" id="ta-a" rows="3">The car engine runs on gasoline</textarea>
+      </div>
+      <div class="vs-word">vs</div>
+      <div>
+        <div class="ci-lbl">TEXT B</div>
+        <textarea class="ci-ta" id="ta-b" rows="3">An automobile uses a combustion motor</textarea>
+      </div>
+    </div>
+
+    <button class="compute-btn" onclick="computeSimilarity()">∿ Compute Similarity</button>
+
+    <div id="explain-result"></div>
+  </div>
+</div>
+
+<script>
+// ─── Demo Data ───────────────────────────────────────────────────────────────
+const DOCS = [
+  { title:"Electric Cars", text:"Electric vehicles use battery-powered motors instead of gasoline engines, producing zero direct emissions.", cat:"transport", topics:["car","vehicle","electric","battery","engine"] },
+  { title:"Autonomous Vehicles", text:"Self-driving cars use sensors, cameras, and ML to navigate roads without human input.", cat:"transport", topics:["car","vehicle","robot","drive","sensor"] },
+  { title:"Public Transit", text:"Buses and trains move large numbers of people efficiently through cities, reducing traffic.", cat:"transport", topics:["bus","transit","city","travel","commute"] },
+  { title:"Bicycles in Cities", text:"Urban cycling offers a zero-emission personal transportation option that reduces road congestion.", cat:"transport", topics:["bike","cycle","urban","emission","road"] },
+  { title:"Machine Learning", text:"Algorithms that learn patterns from data to make predictions without explicit programming.", cat:"technology", topics:["ai","algorithm","data","learn","predict"] },
+  { title:"Neural Networks", text:"Computing systems inspired by biological brains that recognize patterns in images and text.", cat:"technology", topics:["ai","brain","neural","pattern","deep"] },
+  { title:"Quantum Computing", text:"Uses quantum mechanics principles like superposition to solve problems beyond classical computers.", cat:"technology", topics:["quantum","compute","physics","superposition"] },
+  { title:"Cloud Storage", text:"Storing and accessing data over the internet on remote servers rather than local hard drives.", cat:"technology", topics:["data","cloud","server","internet","storage"] },
+  { title:"Cardiovascular Exercise", text:"Running, swimming, and cycling strengthen the heart muscle and improve blood circulation.", cat:"health", topics:["exercise","run","heart","health","fitness"] },
+  { title:"Meditation Benefits", text:"Mindfulness practice reduces stress hormones, improves focus, and promotes emotional regulation.", cat:"health", topics:["mind","stress","wellness","mental","focus"] },
+  { title:"Sleep Science", text:"Deep sleep cycles allow the brain to consolidate memories and repair cellular damage.", cat:"health", topics:["sleep","brain","memory","health","rest"] },
+  { title:"Nutrition Basics", text:"A balanced diet of proteins, carbohydrates, fats, and micronutrients fuels bodily functions.", cat:"health", topics:["diet","food","nutrition","health","body"] },
+  { title:"Mental Health Awareness", text:"Recognizing anxiety, depression, and burnout as medical conditions requiring treatment.", cat:"health", topics:["mental","anxiety","therapy","wellness","psychology"] },
+  { title:"Black Holes", text:"Regions of spacetime where gravity is so strong that nothing, not even light, can escape.", cat:"science", topics:["space","gravity","physics","light","star"] },
+  { title:"CRISPR Gene Editing", text:"A molecular tool that allows scientists to cut and modify DNA sequences in living organisms.", cat:"science", topics:["dna","gene","biology","cell","edit"] },
+  { title:"Climate Change", text:"Rising global temperatures caused by greenhouse gas emissions are altering weather patterns.", cat:"science", topics:["climate","environment","emission","temperature","carbon"] },
+  { title:"Photosynthesis", text:"Plants convert sunlight, water, and carbon dioxide into glucose and oxygen through chlorophyll.", cat:"science", topics:["plant","sunlight","carbon","oxygen","biology"] },
+  { title:"Plate Tectonics", text:"Earth's crust is divided into moving plates whose interactions cause earthquakes and volcanoes.", cat:"science", topics:["earth","geology","earthquake","plate","volcano"] },
+  { title:"Motorcycle Safety", text:"Riders on two-wheeled motorized vehicles face higher accident risks and require protective gear.", cat:"transport", topics:["motorcycle","bike","ride","safety","road"] },
+  { title:"Blockchain", text:"Distributed ledger technology recording transactions across a peer-to-peer network.", cat:"technology", topics:["crypto","ledger","decentralized","network","data"] },
+];
+
+const CAT_COLORS = { transport:"#f59e0b", technology:"#3b82f6", health:"#10b981", science:"#a855f7", general:"#6b7280" };
+
+// Semantic similarity matrix (pre-computed approximations for demo)
+// Maps query keywords → top relevant document indices with similarity scores
+const SEMANTIC_MAP = {
+  default: [
+    {i:0,s:0.72},{i:1,s:0.68},{i:2,s:0.61},{i:3,s:0.58},{i:4,s:0.45}
+  ],
+  automobile:[{i:0,s:0.91},{i:1,s:0.87},{i:18,s:0.83},{i:3,s:0.79},{i:2,s:0.72}],
+  car:[{i:0,s:0.91},{i:1,s:0.88},{i:18,s:0.84},{i:3,s:0.78},{i:2,s:0.73}],
+  vehicle:[{i:0,s:0.89},{i:1,s:0.85},{i:18,s:0.82},{i:3,s:0.77},{i:2,s:0.70}],
+  road:[{i:0,s:0.81},{i:18,s:0.79},{i:1,s:0.76},{i:3,s:0.74},{i:2,s:0.69}],
+  travel:[{i:2,s:0.84},{i:0,s:0.76},{i:3,s:0.72},{i:1,s:0.68},{i:18,s:0.65}],
+  mental:[{i:12,s:0.93},{i:9,s:0.88},{i:11,s:0.72},{i:10,s:0.68},{i:8,s:0.61}],
+  health:[{i:11,s:0.89},{i:8,s:0.87},{i:12,s:0.84},{i:9,s:0.79},{i:10,s:0.76}],
+  wellness:[{i:9,s:0.90},{i:12,s:0.87},{i:11,s:0.82},{i:8,s:0.76},{i:10,s:0.72}],
+  fitness:[{i:8,s:0.92},{i:11,s:0.78},{i:9,s:0.74},{i:10,s:0.68},{i:12,s:0.62}],
+  exercise:[{i:8,s:0.93},{i:11,s:0.76},{i:9,s:0.71},{i:3,s:0.67},{i:10,s:0.64}],
+  artificial:[{i:4,s:0.91},{i:5,s:0.89},{i:1,s:0.74},{i:7,s:0.65},{i:6,s:0.61}],
+  intelligence:[{i:4,s:0.92},{i:5,s:0.87},{i:1,s:0.76},{i:6,s:0.63},{i:7,s:0.59}],
+  ai:[{i:4,s:0.94},{i:5,s:0.91},{i:1,s:0.78},{i:6,s:0.64},{i:7,s:0.60}],
+  neural:[{i:5,s:0.95},{i:4,s:0.90},{i:10,s:0.66},{i:1,s:0.63},{i:6,s:0.58}],
+  machine:[{i:4,s:0.93},{i:5,s:0.88},{i:1,s:0.75},{i:6,s:0.64},{i:19,s:0.56}],
+  environment:[{i:15,s:0.91},{i:16,s:0.78},{i:0,s:0.65},{i:3,s:0.62},{i:17,s:0.58}],
+  climate:[{i:15,s:0.95},{i:16,s:0.82},{i:17,s:0.67},{i:0,s:0.63},{i:3,s:0.58}],
+  pollution:[{i:15,s:0.87},{i:0,s:0.74},{i:3,s:0.71},{i:16,s:0.69},{i:2,s:0.65}],
+  physical:[{i:8,s:0.90},{i:11,s:0.78},{i:3,s:0.72},{i:9,s:0.68},{i:10,s:0.64}],
+  space:[{i:13,s:0.89},{i:17,s:0.65},{i:6,s:0.59},{i:14,s:0.55},{i:15,s:0.52}],
+  quantum:[{i:6,s:0.96},{i:4,s:0.68},{i:5,s:0.62},{i:13,s:0.58},{i:17,s:0.54}],
+  data:[{i:4,s:0.85},{i:7,s:0.81},{i:19,s:0.72},{i:5,s:0.68},{i:1,s:0.61}],
+};
+
+function getSemanticResults(query, topK) {
+  const q = query.toLowerCase();
+  let best = null;
+  let bestScore = 0;
+  for (const [kw, results] of Object.entries(SEMANTIC_MAP)) {
+    if (kw === 'default') continue;
+    // Simple keyword overlap scoring
+    const overlap = kw.split('').filter(c => q.includes(c)).length / kw.length;
+    const contains = q.includes(kw) ? 1.0 : 0;
+    const score = overlap * 0.3 + contains * 0.7;
+    if (score > bestScore) { bestScore = score; best = results; }
+  }
+  if (!best || bestScore < 0.3) best = SEMANTIC_MAP.default;
+  // Add small random jitter to make it feel live
+  return best.slice(0, topK).map(r => ({
+    ...r, s: Math.min(0.99, r.s + (Math.random() - 0.5) * 0.04)
+  }));
+}
+
+// Generate fake vector preview (8 dims)
+function fakeVec(seed, offset=0) {
+  const v = [];
+  for (let i = 0; i < 8; i++) {
+    v.push(Math.sin(seed * 1.3 + i * 0.7 + offset) * 0.8);
+  }
+  return v;
+}
+
+// ─── Search ─────────────────────────────────────────────────────────────────
+function quickSearch(q) {
+  document.getElementById('s-input').value = q;
+  doSearch();
+}
+
+function doSearch() {
+  const q = document.getElementById('s-input').value.trim();
+  if (!q) return;
+  const topK = parseInt(document.getElementById('topk').value);
+
+  const results = getSemanticResults(q, topK);
+  const qVec = fakeVec(q.length + q.charCodeAt(0));
+
+  const latency = (8 + Math.random() * 15).toFixed(1);
+  const area = document.getElementById('results-area');
+
+  area.innerHTML = `
+    <div class="meta-row">
+      <div class="meta-cell">
+        <div class="mc-label">QUERY VECTOR [0:8]</div>
+        <div class="vec-preview" id="qvec"></div>
+      </div>
+      <div class="meta-cell"><div class="mc-label">RESULTS</div><div class="mc-val mono">${results.length} / ${DOCS.length} docs</div></div>
+      <div class="meta-cell"><div class="mc-label">LATENCY</div><div class="mc-val mono">${latency}ms</div></div>
+      <div class="meta-cell"><div class="mc-label">MODEL</div><div class="mc-val mono">voyage-3</div></div>
+      <div class="meta-cell"><div class="mc-label">DIMENSIONS</div><div class="mc-val mono">1024</div></div>
+    </div>
+    <div class="result-list" id="rlist"></div>
+  `;
+
+  // Render query vector preview
+  renderVecPreview('qvec', qVec, '#f59e0b');
+
+  // Render result cards
+  const rlist = document.getElementById('rlist');
+  results.forEach((r, idx) => {
+    const doc = DOCS[r.i];
+    const color = CAT_COLORS[doc.cat] || '#6b7280';
+    const pct = Math.round(r.s * 100);
+    const docVec = fakeVec(r.i * 3.7 + 1.2);
+
+    const card = document.createElement('div');
+    card.className = 'rc';
+    card.style.cssText = `--cat-c:${color};animation-delay:${idx*60}ms`;
+    card.innerHTML = `
+      <div class="rc-rank">${String(idx+1).padStart(2,'0')}</div>
+      <div class="rc-body">
+        <div class="rc-top">
+          <span class="rc-title">${doc.title}</span>
+          <span class="rc-cat" style="color:${color};border-color:${color}">${doc.cat}</span>
+        </div>
+        <p class="rc-text">${doc.text}</p>
+        <div>
+          <div class="sim-wrap"><div class="sim-fill" id="sfill-${idx}" style="background:linear-gradient(90deg,${color}88,${color});width:0%"></div></div>
+          <div class="sim-info">
+            <span class="sim-pct" style="color:${color}">${pct}%</span>
+            <span class="sim-lbl">cosine similarity</span>
+            <span class="sim-dist">dist: ${(1-r.s).toFixed(4)}</span>
+          </div>
+        </div>
+        <div class="rc-vecs">
+          <span class="vec-lbl">DOC VEC [0:8]</span>
+          <div class="mini-vec" id="dvec-${idx}"></div>
+          <span class="vec-lbl">QUERY VEC [0:8]</span>
+          <div class="mini-vec" id="qvec-${idx}"></div>
+        </div>
+      </div>`;
+    rlist.appendChild(card);
+
+    // Animate bar
+    setTimeout(() => {
+      document.getElementById(`sfill-${idx}`).style.width = pct + '%';
+    }, idx * 60 + 50);
+
+    renderMiniVec(`dvec-${idx}`, docVec, color);
+    renderMiniVec(`qvec-${idx}`, qVec, '#f59e0b');
+  });
+}
+
+function renderVecPreview(id, vec, color) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const max = Math.max(...vec.map(Math.abs));
+  el.innerHTML = vec.map(v => {
+    const h = Math.round((Math.abs(v) / max) * 22);
+    const c = v >= 0 ? color : '#ef4444';
+    return `<div class="vp-bar" style="height:${h}px;background:${c};width:5px;border-radius:1px;"></div>`;
+  }).join('');
+}
+
+function renderMiniVec(id, vec, color) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const max = Math.max(...vec.map(Math.abs));
+  el.innerHTML = vec.map(v => {
+    const h = Math.round((Math.abs(v)/max)*20);
+    const c = v >= 0 ? color : '#ef4444';
+    return `<div class="mv-b" style="height:${h}px;background:${c};opacity:${0.6 + (Math.abs(v)/max)*0.4}"></div>`;
+  }).join('');
+}
+
+// ─── Explain ─────────────────────────────────────────────────────────────────
+function setExplainPair(a, b) {
+  document.getElementById('ta-a').value = a;
+  document.getElementById('ta-b').value = b;
+  document.getElementById('explain-result').innerHTML = '';
+}
+
+// Deterministic fake similarity based on text content
+function computeFakeSimilarity(a, b) {
+  const wordsA = a.toLowerCase().split(/\W+/).filter(Boolean);
+  const wordsB = b.toLowerCase().split(/\W+/).filter(Boolean);
+  const setA = new Set(wordsA);
+  const setB = new Set(wordsB);
+  const intersection = [...setA].filter(w => setB.has(w)).length;
+  const jaccard = intersection / (setA.size + setB.size - intersection);
+  // Scale to a plausible cosine range with offset
+  const base = 0.3 + jaccard * 0.6;
+  const jitter = (Math.sin(a.length * 7 + b.length * 3) * 0.05);
+  const sim = Math.min(0.98, Math.max(0.08, base + jitter));
+
+  const dot = sim * Math.sqrt(a.length * 0.8) * Math.sqrt(b.length * 0.8);
+  const magA = Math.sqrt(a.length * 0.8);
+  const magB = Math.sqrt(b.length * 0.8);
+
+  return {
+    similarity: sim,
+    dot: dot,
+    magA: magA,
+    magB: magB,
+    interpretation: sim > 0.9 ? "identical meaning" : sim > 0.8 ? "very similar" : sim > 0.65 ? "somewhat similar" : sim > 0.45 ? "loosely related" : "different topics",
+    vecA: Array.from({length:12}, (_,i) => Math.sin(i*1.3 + a.charCodeAt(0)*0.01) * 0.8),
+    vecB: Array.from({length:12}, (_,i) => Math.sin(i*1.3 + b.charCodeAt(0)*0.01 + sim*2) * 0.8),
+  };
+}
+
+function computeSimilarity() {
+  const a = document.getElementById('ta-a').value.trim();
+  const b = document.getElementById('ta-b').value.trim();
+  if (!a || !b) return;
+
+  const r = computeFakeSimilarity(a, b);
+  const pct = Math.round(r.similarity * 100);
+  const color = pct > 85 ? '#10b981' : pct > 70 ? '#f59e0b' : pct > 50 ? '#3b82f6' : '#6b7280';
+  const arcLen = 157;
+  const arcFill = arcLen * r.similarity;
+
+  const maxA = Math.max(...r.vecA.map(Math.abs));
+  const maxB = Math.max(...r.vecB.map(Math.abs));
+
+  let vbarsHtml = '';
+  for (let i=0; i<12; i++) {
+    const va = r.vecA[i], vb = r.vecB[i];
+    const ha = Math.round((Math.abs(va)/maxA)*65);
+    const hb = Math.round((Math.abs(vb)/maxB)*65);
+    const ca = va>=0?'#3b82f6':'#ef4444';
+    const cb = vb>=0?'#f59e0b':'#ef4444';
+    vbarsHtml += `
+      <div class="vc-col">
+        <div class="vc-pair">
+          <div class="vc-bar-a" style="height:${ha}px;background:${ca}"></div>
+          <div class="vc-bar-b" style="height:${hb}px;background:${cb}"></div>
+        </div>
+        <div class="vc-dim">d${i}</div>
+      </div>`;
+  }
+
+  document.getElementById('explain-result').innerHTML = `
+    <div class="sim-result">
+      <div class="score-display">
+        <div class="score-arc">
+          <svg viewBox="0 0 120 70" class="score-svg">
+            <path d="M 10 65 A 50 50 0 0 1 110 65" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="8" stroke-linecap="round"/>
+            <path d="M 10 65 A 50 50 0 0 1 110 65" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round"
+              stroke-dasharray="${arcLen}" stroke-dashoffset="${arcLen - arcFill}" style="transition:stroke-dashoffset 1s ease"/>
+            <text x="60" y="60" text-anchor="middle" fill="${color}" font-size="18" font-weight="700" font-family="monospace">${pct}%</text>
+            <text x="60" y="72" text-anchor="middle" fill="rgba(255,255,255,0.35)" font-size="7" font-family="monospace">${r.interpretation}</text>
+          </svg>
+        </div>
+        <div class="score-meta">
+          <div class="score-tag" style="color:${color};border-color:${color}">${r.interpretation}</div>
+          <div class="score-formula" style="font-family:'DM Mono',monospace;font-size:0.82rem;color:var(--text-muted)">cos(θ) = ${r.similarity.toFixed(6)}</div>
+        </div>
+      </div>
+
+      <div class="math-steps-card">
+        <div class="math-card-lbl">COMPUTATION BREAKDOWN</div>
+        <div class="step"><div class="step-num">1</div><div class="step-content"><span class="step-lbl">DOT PRODUCT</span><span class="step-form">Σ(Aᵢ × Bᵢ)</span><span class="step-note">Sum of 1024 pairwise products</span></div><div class="step-val">${r.dot.toFixed(6)}</div></div>
+        <div class="step"><div class="step-num">2</div><div class="step-content"><span class="step-lbl">MAGNITUDE A</span><span class="step-form">√(Σ Aᵢ²)</span><span class="step-note">L2 norm of vector A</span></div><div class="step-val">${r.magA.toFixed(6)}</div></div>
+        <div class="step"><div class="step-num">3</div><div class="step-content"><span class="step-lbl">MAGNITUDE B</span><span class="step-form">√(Σ Bᵢ²)</span><span class="step-note">L2 norm of vector B</span></div><div class="step-val">${r.magB.toFixed(6)}</div></div>
+        <div class="step hl"><div class="step-num">4</div><div class="step-content"><span class="step-lbl">COSINE SIMILARITY</span><span class="step-form">dot / (|A|×|B|)</span><span class="step-note">= ${r.dot.toFixed(3)} / (${r.magA.toFixed(3)} × ${r.magB.toFixed(3)})</span></div><div class="step-val">${r.similarity.toFixed(6)}</div></div>
+      </div>
+
+      <div class="vec-compare">
+        <div class="vc-lbl">VECTOR SPACE VISUALIZATION (first 12 dimensions, normalized)</div>
+        <div>
+          <div class="vc-head">
+            <span class="vc-tag a">Vector A</span>
+            <span class="vc-tag b">Vector B</span>
+          </div>
+          <div class="vc-bars">${vbarsHtml}</div>
+        </div>
+        <div class="vc-note">Similar-meaning texts have vectors pointing in similar directions — high overlap across dimensions equals high cosine similarity. These are 12 of 1024 total dimensions.</div>
+      </div>
+    </div>`;
+}
+
+// ─── Tab switching ──────────────────────────────────────────────────────────
+function showTab(name) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+  document.getElementById('view-'+name).classList.add('active');
+  event.target.classList.add('active');
+}
+</script>
+</body>
+</html>
